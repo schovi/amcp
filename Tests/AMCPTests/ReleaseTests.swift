@@ -45,3 +45,17 @@ import AMCPCore
     process.waitForExit()
     #expect(process.terminationStatus == 0)
 }
+
+@Test func unlockDoesNothingWithoutTheSigningKeychain() throws {
+    let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    let process = Process(), output = Pipe()
+    process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+    process.arguments = ["python3", "-B", root.appendingPathComponent("scripts/unlock.py").path]
+    process.environment = ProcessInfo.processInfo.environment.merging(["NOTARY_KEYCHAIN": "/tmp/amcp-missing-\(UUID().uuidString)"]) { $1 }
+    process.standardOutput = output
+    process.standardError = output
+    try process.run()
+    #expect(output.fileHandleForReading.readDataToEndOfFile().isEmpty)
+    process.waitForExit()
+    #expect(process.terminationStatus == 0)
+}

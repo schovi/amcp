@@ -79,7 +79,7 @@ def check():
     run('gh', 'auth', 'status')
     developer_id()
     if subprocess.run(['xcrun', 'notarytool', 'history', *NOTARY], stdin=subprocess.DEVNULL, capture_output=True).returncode:
-        raise RuntimeError('notarytool cannot use its keychain profile. Unlock the signing keychain, then try again.')
+        raise RuntimeError('notarytool cannot use its keychain profile. Run make unlock, then try again.')
     print(f'Ready to release {tag}')
 
 

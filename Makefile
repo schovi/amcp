@@ -5,7 +5,7 @@ APPLICATIONS_DIR ?= /Applications
 # Empty: the script picks the best certificate in the keychain, or signs ad hoc.
 SIGNING_IDENTITY ?=
 
-.PHONY: build test screenshots stop install start reinstall package release release-tap
+.PHONY: build test screenshots unlock stop install start reinstall package release release-tap
 
 build:
 	$(SWIFT) build -c release
@@ -17,10 +17,16 @@ test:
 screenshots:
 	AMCP_SCREENSHOTS=1 $(SWIFT) test --filter writeScreenshots
 
+# Unlocks the signing keychain from 1Password, if this checkout is set up for it. See docs/RELEASING.md.
+unlock:
+	python3 scripts/unlock.py
+
 stop:
 	python3 scripts/reinstall.py stop
 
+# Without the password from 1Password, codesign asks for it.
 install:
+	-python3 scripts/unlock.py
 	python3 scripts/reinstall.py install --applications-dir "$(APPLICATIONS_DIR)" --signing-identity "$(SIGNING_IDENTITY)"
 
 start:
@@ -34,10 +40,11 @@ reinstall:
 
 # A signed zip and its Homebrew cask in .build/package. Publishes nothing.
 package: build
+	-python3 scripts/unlock.py
 	python3 scripts/release.py package --signing-identity "$(SIGNING_IDENTITY)"
 
 # Publishes the version in Version.swift. See docs/RELEASING.md.
-release:
+release: unlock
 	python3 scripts/release.py check
 	$(MAKE) test
 	$(MAKE) build

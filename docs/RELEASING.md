@@ -9,8 +9,7 @@ It runs on the Mac that holds the Developer ID key, not in GitHub Actions, so th
 1. Set the version in `Sources/AMCPCore/Version.swift`.
 2. Run `make test`. It refreshes `docs/tools.yaml`.
 3. Commit both files and push them to `main`.
-4. Unlock the signing keychain: `security unlock-keychain ~/Library/Keychains/signing.keychain-db`.
-5. Run `make release`.
+4. Run `make release`. It unlocks the signing keychain first.
 
 | Step | What happens | Public |
 |---|---|---|
@@ -24,6 +23,17 @@ It runs on the Mac that holds the Developer ID key, not in GitHub Actions, so th
 - If only the tap step failed, run `make release-tap`.
 - Never replace the file of a published version. Release a new version instead.
 - `NOTARY_PROFILE` and `NOTARY_KEYCHAIN` override the defaults `notary` and `signing.keychain-db`.
+
+## Unlock the signing keychain from 1Password
+
+`make unlock`, `make reinstall`, `make package` and `make release` read the password of the keychain with the 1Password CLI when the keychain is locked. Tell each checkout once where it is:
+
+```sh
+git config amcp.opReference "op://<vault>/<item>/password"
+git config amcp.opAccount "<account id>"   # only with several accounts
+```
+
+This stays in the local git config, because the repo is public. Without it, unlock by hand: `security unlock-keychain ~/Library/Keychains/signing.keychain-db`.
 
 ## Try it without publishing
 
