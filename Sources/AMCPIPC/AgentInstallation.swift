@@ -106,6 +106,23 @@ public enum AgentInstallation {
         try launchctl(["bootout", "gui/\(geteuid())/\(label)"], allowMissing: true)
         try FileManager.default.removeItem(at: plist)
     }
+    /// For an app that a person deleted: launchd would try to start the missing executable forever.
+    /// Removes only registrations of this executable, so another copy of AMCP keeps its own.
+    static func removeRegistrations(of executable: String, paths: DataPaths) -> Bool {
+        var removed = false
+        for plist in [true, false].map({ plist(startAtLogin: $0, paths: paths) }) {
+            guard let data = try? Data(contentsOf: plist),
+                  let properties = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
+                  properties["Label"] as? String == label,
+                  (properties["ProgramArguments"] as? [String])?.first == executable else { continue }
+            if (try? FileManager.default.removeItem(at: plist)) != nil { removed = true }
+        }
+        return removed
+    }
+    /// Called by the service about itself. The files go first, because `bootout` ends the calling process.
+    public static func uninstallDeletedApp(executable: String, paths: DataPaths) {
+        if removeRegistrations(of: executable, paths: paths) { try? stop() }
+    }
     private static func launchctl(_ arguments: [String], allowMissing: Bool = false) throws {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/launchctl")

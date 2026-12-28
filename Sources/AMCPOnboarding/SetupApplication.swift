@@ -48,9 +48,7 @@ public enum SetupApplication {
     }
     /// An update replaced this app while it ran. The old process fails every permission check, so the new app takes over.
     private nonisolated static func relaunchAfterUpdate(_ applicationURL: URL) {
-        let executable = applicationURL.appendingPathComponent("Contents/MacOS/amcpd").path
-        // The installer moves the new bundle into place a moment after it removes the old one.
-        for _ in 0..<50 where !FileManager.default.isExecutableFile(atPath: executable) { Thread.sleep(forTimeInterval: 0.2) }
+        guard ExecutableWatch.isReplaced(at: applicationURL.appendingPathComponent("Contents/MacOS/amcpd").path, within: 60) else { exit(0) }
         // The status item owns a window too; only a window that can become main is the settings window.
         let windowOpen = DispatchQueue.main.sync { MainActor.assumeIsolated { NSApp.windows.contains { $0.isVisible && $0.canBecomeMain } } }
         AppLauncher.open(applicationURL, arguments: windowOpen ? [] : ["--menubar"], newInstance: true, background: !windowOpen)

@@ -38,4 +38,5 @@ Change the identifier `cz.schovi.amcp` in `Sources/AMCPIPC` and `scripts/reinsta
 
 ## Binary releases
 
-A download for other people also needs notarization: the hardened runtime, the entitlement `com.apple.security.automation.apple-events` for sending messages, and a secure timestamp. The scripts do none of this yet.
+Every build uses the hardened runtime. macOS then refuses Calendar, Reminders, Contacts and control of Messages unless the signature carries the entitlements in `scripts/AMCP.entitlements`.
+A download for other people also needs a secure timestamp and notarization. [`make release`](RELEASING.md) does both.

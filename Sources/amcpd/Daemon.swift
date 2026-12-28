@@ -50,6 +50,11 @@ struct Daemon {
             }
             // launchd restarts the service from the updated executable; clients keep their sessions and retry.
             ExecutableWatch.start {
+                guard ExecutableWatch.isReplaced(within: 60) else {
+                    FileHandle.standardError.write(Data("amcpd: the app was deleted; removing the service\n".utf8))
+                    AgentInstallation.uninstallDeletedApp(executable: ExecutableWatch.path, paths: paths)
+                    exit(0)
+                }
                 FileHandle.standardError.write(Data("amcpd: executable replaced by an update; restarting\n".utf8))
                 exit(0)
             }

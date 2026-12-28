@@ -21,6 +21,8 @@ Read [docs/DESIGN.md](docs/DESIGN.md) before you change behavior, and [docs/SECU
 
 `make reinstall` stops the running service and replaces the installed app. Run it only when the person asks for it.
 
+`make release` publishes to every user. Run it only when the person asks for a release, and follow [docs/RELEASING.md](docs/RELEASING.md).
+
 ## Branches and pushing
 
 **A task is done only when its commits are on GitHub.** Several agents can share this checkout, and more than one Mac uses the repo.

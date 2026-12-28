@@ -5,7 +5,7 @@ APPLICATIONS_DIR ?= /Applications
 # Empty: the script picks the best certificate in the keychain, or signs ad hoc.
 SIGNING_IDENTITY ?=
 
-.PHONY: build test screenshots stop install start reinstall
+.PHONY: build test screenshots stop install start reinstall package release release-tap
 
 build:
 	$(SWIFT) build -c release
@@ -31,3 +31,18 @@ reinstall:
 	$(MAKE) build
 	$(MAKE) install
 	$(MAKE) start
+
+# A signed zip and its Homebrew cask in .build/package. Publishes nothing.
+package: build
+	python3 scripts/release.py package --signing-identity "$(SIGNING_IDENTITY)"
+
+# Publishes the version in Version.swift. See docs/RELEASING.md.
+release:
+	python3 scripts/release.py check
+	$(MAKE) test
+	$(MAKE) build
+	python3 scripts/release.py publish
+
+# Only the last step of a release, when the tap push failed.
+release-tap:
+	python3 scripts/release.py tap

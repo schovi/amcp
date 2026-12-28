@@ -76,12 +76,22 @@ def signing_identity():
     return identity
 
 
-def sign(bundle, identity):
+def sign(bundle, identity, timestamp=False):
+    # The same hardened runtime as a release, so a missing entitlement shows up in every local install.
+    options = ['--force', '--options', 'runtime', '--entitlements', str(ROOT / 'scripts/AMCP.entitlements'), '--timestamp' if timestamp else '--timestamp=none', '--sign', identity]
     # Ad-hoc linker signatures leave Info.plist unbound, so TCC attributes amcpd by path and every build resets grants.
     for name in sorted(EXECUTABLES - {'amcpd'}):
-        subprocess.run(['/usr/bin/codesign', '--force', '--timestamp=none', '--sign', identity, '--identifier', f'{IDENTIFIER}.{name}', str(bundle / 'Contents/MacOS' / name)], check=True)
-    subprocess.run(['/usr/bin/codesign', '--force', '--timestamp=none', '--sign', identity, str(bundle)], check=True)
+        subprocess.run(['/usr/bin/codesign', *options, '--identifier', f'{IDENTIFIER}.{name}', str(bundle / 'Contents/MacOS' / name)], check=True)
+    subprocess.run(['/usr/bin/codesign', *options, str(bundle)], check=True)
     subprocess.run(['/usr/bin/codesign', '--verify', '--strict', str(bundle)], check=True)
+
+
+def prepare(directory):
+    """Build an unsigned AMCP.app in `directory` from the release build."""
+    if not (ROOT / '.build/release/amcp').exists():
+        raise RuntimeError('No release build found. Run make build first.')
+    environment = os.environ | {'AMCP_DATA_DIR': str(directory)}
+    return Path(subprocess.check_output([str(ROOT / '.build/release/amcp'), 'setup', '--prepare'], env=environment, text=True).strip())
 
 
 def install(applications_directory, identity):
@@ -92,12 +102,8 @@ def install(applications_directory, identity):
         with (destination / 'Contents/Info.plist').open('rb') as source:
             if plistlib.load(source).get('CFBundleIdentifier') != IDENTIFIER:
                 raise RuntimeError('Refusing to replace an unrelated application')
-    if not (ROOT / '.build/release/amcp').exists():
-        raise RuntimeError('No release build found. Run make build first.')
     with tempfile.TemporaryDirectory(prefix='amcp-install-') as directory:
-        environment = os.environ | {'AMCP_DATA_DIR': directory}
-        result = subprocess.check_output([str(ROOT / '.build/release/amcp'), 'setup', '--prepare'], env=environment, text=True)
-        source = Path(result.strip())
+        source = prepare(directory)
         applications_directory.mkdir(parents=True, exist_ok=True)
         staging = applications_directory / f'.AMCP-install-{uuid.uuid4()}.app'
         backup = applications_directory / f'.AMCP-previous-{uuid.uuid4()}.app'

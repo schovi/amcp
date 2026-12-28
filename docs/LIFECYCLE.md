@@ -38,6 +38,7 @@ The shim reads nothing. It holds the client's MCP session and opens one short co
 | Switch Start at login | The registration moves between the two paths above and the service restarts |
 | Client calls a tool | Shim → socket → service → helper → result |
 | Service is down | The shim waits up to 10 s, then returns "The AMCP background service is not running". The session stays alive and works again once the service is back |
+| The app is deleted | The service waits 60 s for a new version, then removes its registration and ends. Policy and settings stay |
 | Service crashes | launchd restarts it. launchd waits up to 10 s between restarts |
 
 ## Reinstall
@@ -67,9 +68,9 @@ The system log shows `proc_pidpath_audittoken() failed` and `Failed to create At
 Two guards prevent that state:
 
 - `make reinstall` stops every such process before the swap.
-- The service and the app compare their executable with the one they started from, every 2 seconds. On a change the service exits and launchd starts the new build. The app reopens itself.
+- The service and the app compare their executable with the one they started from, every 2 seconds. On a change they wait up to 60 seconds for the new build. Then the service exits, launchd starts the new build, and the app reopens itself.
 
-The second guard covers a copy made by hand and an app opened during the swap.
+The second guard covers `brew upgrade`, a copy made by hand and an app opened during the swap.
 
 ## Check the state
 

@@ -19,7 +19,7 @@ public enum SetupBundle {
         }
         let info: [String: Any] = [
             "CFBundleIdentifier": identifier, "CFBundleName": "AMCP", "CFBundleDisplayName": "AMCP",
-            "CFBundleExecutable": "amcpd", "CFBundlePackageType": "APPL", "CFBundleVersion": "1",
+            "CFBundleExecutable": "amcpd", "CFBundlePackageType": "APPL", "CFBundleVersion": AMCPVersion.current,
             "CFBundleShortVersionString": AMCPVersion.current, "LSMinimumSystemVersion": "14.0",
             "NSPrincipalClass": "NSApplication", "NSHighResolutionCapable": true,
             // No Dock icon. The window and the menu bar item are the app's whole surface.
