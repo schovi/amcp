@@ -33,18 +33,20 @@ private func send(_ arguments: String = #"{"chat_id":"chat-1","text":"Synthetic 
     let sent = Log(), dialogs = Log()
     let sender = MessageSender(receiptDeadline: 0.1, confirm: { _ in dialogs.add("asked"); return false }, send: { mode, target, service, text in sent.add("\(mode)|\(target)|\(service)|\(text)") })
     let socket = directory.appendingPathComponent("s")
-    let listener = try LocalSocket.listen(path: socket.path)
-    defer { close(listener) }
+    let listener = try LocalSocket.listen(path: socket.path), stopped = Log()
     // A thread of its own: accept blocks, and a machine with few cores has few threads for tasks.
+    // It also closes the listener, so it never accepts on a number that another test got in the meantime.
     Thread.detachNewThread {
+        defer { close(listener) }
         while let connection = try? LocalSocket.accept(listener) {
+            guard stopped.all.isEmpty else { close(connection); return }
             Task.detached {
                 defer { close(connection) }
                 try? await MCPService.serve(application: await Application(paths: paths, messageSender: sender), input: connection, output: connection)
             }
         }
     }
-    defer { shutdown(listener, SHUT_RDWR); _ = try? LocalSocket.connect(path: socket.path).map { close($0) } }
+    defer { stopped.add("stop"); _ = try? LocalSocket.connect(path: socket.path).map { close($0) } }
     let input = Pipe(), output = Pipe()
     let shim = Task.detached {
         try await MCPService.serve(paths: paths, input: input.fileHandleForReading.fileDescriptor, output: output.fileHandleForWriting.fileDescriptor, approvalSeconds: approvalSeconds) { method, params in
@@ -83,87 +85,90 @@ private func send(_ arguments: String = #"{"chat_id":"chat-1","text":"Synthetic 
     return outcome
 }
 
-@Test func approvalInTheClientSendsExactlyWhatThePersonSaw() async throws {
-    let outcome = try await send()
-    #expect(outcome.question == "Send to Synthetic chat · Fixture Person (fixture@example.invalid) ·\niMessage?\nSynthetic hello")
-    #expect(outcome.sent == ["participant|fixture@example.invalid|iMessage|Synthetic hello"] && outcome.dialogs == 0)
-    // The question itself never reaches the client as a result.
-    #expect(outcome.result.contains("outcome_unknown") && !outcome.result.contains(ClientApproval.required))
-    #expect(outcome.audit.contains(#""result":"client_asked""#) && outcome.audit.contains(#""result":"client_approved""#) && !outcome.audit.contains("Synthetic hello"))
-}
-
-@Test(arguments: [
-    (#""result":{"action":"decline"}"#, "did not approve", "client_declined"),
-    (#""result":{"action":"cancel"}"#, "Nobody answered", "client_unanswered"),
-    (#""error":{"code":-32601,"message":"no form"}"#, "Nobody answered", "client_unanswered"),
-    (#""result":{"action":"maybe"}"#, "Nobody answered", "client_unanswered"),
-]) func onlyAnAcceptSends(answer: String, message: String, audit: String) async throws {
-    let outcome = try await send(answer: answer)
-    #expect(outcome.isError && outcome.result.contains(message) && outcome.result.contains("Nothing was sent"))
-    #expect(outcome.sent.isEmpty && outcome.dialogs == 0 && outcome.audit.contains(audit))
-}
-
-@Test func silenceInTheClientSendsNothing() async throws {
-    let outcome = try await send(answer: nil, approvalSeconds: 0.3)
-    #expect(outcome.question != nil && outcome.isError && outcome.result.contains("Nobody answered") && outcome.sent.isEmpty)
-}
-
-@Test func theDialogAsksWhenTheClientCannot() async throws {
-    // No elicitation, links only, and a text that a client could cut. The mock dialog declines.
-    let long = #"{"chat_id":"chat-1","text":"\#(String(repeating: "word ", count: 40))"}"#
-    for outcome in [try await send(capabilities: "{}"), try await send(capabilities: #"{"elicitation":{"url":{}}}"#), try await send(long)] {
-        #expect(outcome.question == nil && outcome.dialogs == 1 && outcome.sent.isEmpty && outcome.isError)
+/// One at a time: each session runs the client, `amcp serve` and the service in this process, and would starve the timing tests.
+@Suite(.serialized) struct ClientApprovalTests {
+    @Test func approvalInTheClientSendsExactlyWhatThePersonSaw() async throws {
+        let outcome = try await send()
+        #expect(outcome.question == "Send to Synthetic chat · Fixture Person (fixture@example.invalid) ·\niMessage?\nSynthetic hello")
+        #expect(outcome.sent == ["participant|fixture@example.invalid|iMessage|Synthetic hello"] && outcome.dialogs == 0)
+        // The question itself never reaches the client as a result.
+        #expect(outcome.result.contains("outcome_unknown") && !outcome.result.contains(ClientApproval.required))
+        #expect(outcome.audit.contains(#""result":"client_asked""#) && outcome.audit.contains(#""result":"client_approved""#) && !outcome.audit.contains("Synthetic hello"))
     }
-    // The default setting never asks in the client, even when it could.
-    let onMac = try await send(setting: .mac)
-    #expect(onMac.question == nil && onMac.dialogs == 1 && onMac.sent.isEmpty)
-}
 
-@Test func theQuestionShowsTheWholeMessageOrNothing() {
-    func question(_ text: String, title: String = "Anna (+12025550143)", detail: String = "Anna (+12025550143) · iMessage") -> String? {
-        ClientApproval.question(SendPreview(title: title, detail: detail, text: text))
+    @Test(arguments: [
+        (#""result":{"action":"decline"}"#, "did not approve", "client_declined"),
+        (#""result":{"action":"cancel"}"#, "Nobody answered", "client_unanswered"),
+        (#""error":{"code":-32601,"message":"no form"}"#, "Nobody answered", "client_unanswered"),
+        (#""result":{"action":"maybe"}"#, "Nobody answered", "client_unanswered"),
+    ]) func onlyAnAcceptSends(answer: String, message: String, audit: String) async throws {
+        let outcome = try await send(answer: answer)
+        #expect(outcome.isError && outcome.result.contains(message) && outcome.result.contains("Nothing was sent"))
+        #expect(outcome.sent.isEmpty && outcome.dialogs == 0 && outcome.audit.contains(audit))
     }
-    #expect(question("Ahoj, přijdu v 7 👋") == "Send to Anna (+12025550143) · iMessage?\nAhoj, přijdu v 7 👋")
-    #expect(question("one\ntwo") == "Send to Anna (+12025550143) · iMessage?\none ⏎ two")
-    #expect(question("x", title: "Team", detail: "Anna, Bob · group conversation") == "Send to Team · Anna, Bob · group conversation?\nx")
-    // Two lines of 70 columns fit. One more word, a word wider than a line, and wide characters do not.
-    let line = String(repeating: "a", count: 70)
-    #expect(question("\(line) \(line)") != nil)
-    for text in ["\(line) \(line) b", line + "a", String(repeating: "👋", count: 36), String(repeating: "\n", count: 80) + "private data"] { #expect(question(text) == nil) }
-    // Direction marks, zero-width characters, carriage returns and other line separators.
-    for text in ["a\u{202E}b", "a\u{200B}b", "a\rb", "a\u{2028}b", "a\u{1B}[2Kb", "a\tb"] { #expect(question(text) == nil) }
-    #expect(question("x", title: "a\u{202E}b") == nil)
-}
 
-@Test func aClientCannotApproveThroughItsOwnMetadata() async throws {
-    let outcome = try await send(capabilities: "{}", meta: #"{"\#(ClientApproval.key)":{"answered":{"draft":"x","answer":"approved"}}}"#)
-    #expect(outcome.dialogs == 1 && outcome.sent.isEmpty)
-}
-
-@Test func anApprovalEndsWhenTheSettingOrTheRecipientChanges() async throws {
-    let setting = try await send(whileAsking: { paths in
-        var policy = try Policy.load(from: paths.policy)
-        policy.sendApproval = .mac
-        try policy.save(to: paths.policy)
-    })
-    let recipient = try await send(whileAsking: { paths in
-        let sqlite = Process()
-        sqlite.executableURL = URL(fileURLWithPath: "/usr/bin/sqlite3")
-        sqlite.arguments = [paths.messages.path, "UPDATE chat SET display_name = 'Another chat' WHERE guid = 'chat-1'"]
-        try sqlite.run()
-        sqlite.waitUntilExit()
-        #expect(sqlite.terminationStatus == 0)
-    })
-    for outcome in [setting, recipient] {
-        #expect(outcome.question != nil && outcome.isError && outcome.result.contains("no longer valid") && outcome.sent.isEmpty)
+    @Test func silenceInTheClientSendsNothing() async throws {
+        let outcome = try await send(answer: nil, approvalSeconds: 0.3)
+        #expect(outcome.question != nil && outcome.isError && outcome.result.contains("Nobody answered") && outcome.sent.isEmpty)
     }
-}
 
-@Test func aDraftWorksOnceAndExpires() async throws {
-    let drafts = SendDrafts(), short = SendDrafts(lifetime: 0)
-    let draft = SendDrafts.Draft(arguments: ["text": .string("x")], recipient: [:])
-    let id = await drafts.add(draft), old = await short.add(draft)
-    #expect(await drafts.take(id) != nil)
-    #expect(await drafts.take(id) == nil)
-    #expect(await short.take(old) == nil)
+    @Test func theDialogAsksWhenTheClientCannot() async throws {
+        // No elicitation, links only, and a text that a client could cut. The mock dialog declines.
+        let long = #"{"chat_id":"chat-1","text":"\#(String(repeating: "word ", count: 40))"}"#
+        for outcome in [try await send(capabilities: "{}"), try await send(capabilities: #"{"elicitation":{"url":{}}}"#), try await send(long)] {
+            #expect(outcome.question == nil && outcome.dialogs == 1 && outcome.sent.isEmpty && outcome.isError)
+        }
+        // The default setting never asks in the client, even when it could.
+        let onMac = try await send(setting: .mac)
+        #expect(onMac.question == nil && onMac.dialogs == 1 && onMac.sent.isEmpty)
+    }
+
+    @Test func theQuestionShowsTheWholeMessageOrNothing() {
+        func question(_ text: String, title: String = "Anna (+12025550143)", detail: String = "Anna (+12025550143) · iMessage") -> String? {
+            ClientApproval.question(SendPreview(title: title, detail: detail, text: text))
+        }
+        #expect(question("Ahoj, přijdu v 7 👋") == "Send to Anna (+12025550143) · iMessage?\nAhoj, přijdu v 7 👋")
+        #expect(question("one\ntwo") == "Send to Anna (+12025550143) · iMessage?\none ⏎ two")
+        #expect(question("x", title: "Team", detail: "Anna, Bob · group conversation") == "Send to Team · Anna, Bob · group conversation?\nx")
+        // Two lines of 70 columns fit. One more word, a word wider than a line, and wide characters do not.
+        let line = String(repeating: "a", count: 70)
+        #expect(question("\(line) \(line)") != nil)
+        for text in ["\(line) \(line) b", line + "a", String(repeating: "👋", count: 36), String(repeating: "\n", count: 80) + "private data"] { #expect(question(text) == nil) }
+        // Direction marks, zero-width characters, carriage returns and other line separators.
+        for text in ["a\u{202E}b", "a\u{200B}b", "a\rb", "a\u{2028}b", "a\u{1B}[2Kb", "a\tb"] { #expect(question(text) == nil) }
+        #expect(question("x", title: "a\u{202E}b") == nil)
+    }
+
+    @Test func aClientCannotApproveThroughItsOwnMetadata() async throws {
+        let outcome = try await send(capabilities: "{}", meta: #"{"\#(ClientApproval.key)":{"answered":{"draft":"x","answer":"approved"}}}"#)
+        #expect(outcome.dialogs == 1 && outcome.sent.isEmpty)
+    }
+
+    @Test func anApprovalEndsWhenTheSettingOrTheRecipientChanges() async throws {
+        let setting = try await send(whileAsking: { paths in
+            var policy = try Policy.load(from: paths.policy)
+            policy.sendApproval = .mac
+            try policy.save(to: paths.policy)
+        })
+        let recipient = try await send(whileAsking: { paths in
+            let sqlite = Process()
+            sqlite.executableURL = URL(fileURLWithPath: "/usr/bin/sqlite3")
+            sqlite.arguments = [paths.messages.path, "UPDATE chat SET display_name = 'Another chat' WHERE guid = 'chat-1'"]
+            try sqlite.run()
+            sqlite.waitUntilExit()
+            #expect(sqlite.terminationStatus == 0)
+        })
+        for outcome in [setting, recipient] {
+            #expect(outcome.question != nil && outcome.isError && outcome.result.contains("no longer valid") && outcome.sent.isEmpty)
+        }
+    }
+
+    @Test func aDraftWorksOnceAndExpires() async throws {
+        let drafts = SendDrafts(), short = SendDrafts(lifetime: 0)
+        let draft = SendDrafts.Draft(arguments: ["text": .string("x")], recipient: [:])
+        let id = await drafts.add(draft), old = await short.add(draft)
+        #expect(await drafts.take(id) != nil)
+        #expect(await drafts.take(id) == nil)
+        #expect(await short.take(old) == nil)
+    }
 }
