@@ -2,7 +2,7 @@ import Foundation
 import Testing
 import CSQLite
 @testable import AMCPCore
-import AMCPServer
+@testable import AMCPServer
 import AMCPIPC
 import RemindersBackend
 
@@ -98,6 +98,17 @@ private func execute(_ sql: String, at url: URL) {
         Issue.record("A stuck helper must fail the call")
     } catch AMCPError.unavailable(let message) { #expect(message.contains("timed out")) }
     #expect(Date().timeIntervalSince(started) < 10)
+}
+
+@Test func deadlineHoldsWhenTheSharedQueueIsFull() throws {
+    // More blocked jobs than the global queue has threads, so nothing else on it can run.
+    let release = DispatchSemaphore(value: 0), jobs = 128
+    for _ in 0..<jobs { DispatchQueue.global().async { _ = release.wait(timeout: .now() + 4) } }
+    defer { for _ in 0..<jobs { release.signal() } }
+    let started = Date()
+    let result = try runProcess(URL(fileURLWithPath: "/bin/sleep"), ["10"], input: Data(), deadline: 0.3)
+    #expect(result.timedOut)
+    #expect(Date().timeIntervalSince(started) < 3)
 }
 
 @Test func oversizedHelperOutputIsRefused() async throws {

@@ -23,9 +23,10 @@ func runProcess(_ executable: URL, _ arguments: [String] = [], input: Data, envi
     process.standardError = errors
     try process.run()
     let identifier = process.processIdentifier
-    let kill = DispatchWorkItem { Darwin.kill(identifier, SIGKILL) }
-    DispatchQueue.global().asyncAfter(deadline: .now() + deadline, execute: kill)
-    defer { kill.cancel() }
+    // A thread of its own: a timer on a shared queue fires late when blocked work holds the threads of that queue.
+    let finished = DispatchSemaphore(value: 0)
+    Thread.detachNewThread { if finished.wait(timeout: .now() + deadline) == .timedOut { Darwin.kill(identifier, SIGKILL) } }
+    defer { finished.signal() }
     // A child that exits early closes the pipe; the exit status reports that failure.
     try? input_.fileHandleForWriting.write(contentsOf: input)
     try? input_.fileHandleForWriting.close()
