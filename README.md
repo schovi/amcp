@@ -46,14 +46,14 @@ Sending is off until you allow it. After that, AMCP shows you the recipient and 
 
 ## Install
 
-You need macOS 14 or later, and Xcode with Swift 6.1 or later. You build AMCP yourself; there is no download yet.
+You need a Mac with Apple silicon and macOS 14 or later.
 
 ```sh
-git clone https://github.com/schovi/amcp.git
-cd amcp
-make reinstall
+brew install --cask schovi/tap/amcp
 open /Applications/AMCP.app
 ```
+
+Without Homebrew, download the zip from the [latest release](https://github.com/schovi/amcp/releases/latest) and move AMCP.app to Applications.
 
 In the AMCP window:
 
@@ -61,8 +61,6 @@ In the AMCP window:
 2. In the Reminders, Calendar and Contacts panes, click **Request Access…**.
 3. For Notes and Messages, add AMCP.app in System Settings → Privacy & Security → Full Disk Access. AMCP reads their databases, and macOS protects those with this permission.
 4. In **Background Service**, click **Start or Restart Service**, then **Check Access**.
-
-Without a signing certificate, macOS forgets these permissions at each reinstall. See [signing](docs/SIGNING.md).
 
 [The settings guide](docs/SETUP.md) explains every switch, the command line and how to uninstall.
 
@@ -166,8 +164,11 @@ Bug reports and pull requests are welcome.
 ```sh
 make build
 make test
+make reinstall     # builds AMCP.app and replaces the one in Applications
 make screenshots   # redraws the images above with made-up data
 ```
+
+You need Xcode with Swift 6.1 or later. Without a signing certificate, macOS forgets the permissions of your own build at each reinstall. See [signing](docs/SIGNING.md).
 
 Tests never touch real Apple data and never send a message. Start with [the design](docs/DESIGN.md) and [the working rules](AGENTS.md).
 

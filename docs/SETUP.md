@@ -67,6 +67,15 @@ amcp uninstall-agent              # remove the service
 
 ## Uninstall
 
+With Homebrew:
+
+```sh
+tccutil reset All cz.schovi.amcp
+brew uninstall --zap --cask amcp
+```
+
+Your own build, from its checkout:
+
 ```sh
 make stop
 tccutil reset All cz.schovi.amcp

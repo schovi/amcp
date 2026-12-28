@@ -39,13 +39,9 @@ This stays in the local git config, because the repo is public. Without it, unlo
 
 `make package` writes the signed app, the zip and the cask to `.build/package`. It needs no Developer ID. Without one, Gatekeeper refuses the app on other Macs.
 
-## First release
+## Second release
 
-**Before:** run `make reinstall` on the Mac with the Developer ID key. It signs with the same runtime and entitlements as a release. Then request access for Reminders, Calendar, Contacts and Control of Messages. Each dialog must appear, and AMCP must report the access.
-
-**After:** add `brew install --cask schovi/tap/amcp` to the README, `brew uninstall --zap --cask amcp` to [SETUP.md](SETUP.md), and AMCP to the table in the tap's README.
-
-**With the second release:** check that `brew upgrade --cask amcp` keeps the permissions and restarts the service.
+Check that `brew upgrade --cask amcp` keeps the permissions and restarts the service.
 
 ## Limits
 
