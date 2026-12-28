@@ -29,17 +29,21 @@ AMCP makes no network requests and opens no port. It never writes to an Apple da
 ## Sending messages
 
 - `messages_send` exists only with write mode and a running service.
-- A native dialog shows the recipient and the full text, and warns when the text is longer than its box. Return does not confirm. No answer in 45 seconds counts as declined. The client cannot answer the dialog.
+- By default a native dialog shows the recipient and the full text, and warns when the text is longer than its box. Return does not confirm. No answer in 45 seconds counts as declined. The client cannot answer the dialog.
 - The script that talks to Messages is fixed. Recipient and text are arguments and never become script source.
 - AMCP reports what Messages recorded. It never repeats a send with an unknown outcome.
-- **Ask before every message** can be switched off in the window or with `amcp config send-confirmation off`. No tool can change it. The audit log then records `unconfirmed`.
+- With approval in the AI app, the service keeps the message as a draft and `amcp serve` asks the person through MCP elicitation. Only an explicit accept sends it.
+- A draft works once, for 5 minutes, and only for the same arguments, recipient and setting. The model never sees it, and `amcp serve` drops approval data that a client sends.
+- The question appears in the app only when all of it fits there. Otherwise the dialog asks.
+- **Ask before every message** changes only in the window or with `amcp config send-approval`. No tool can change it. The audit log records who approved: `confirmed`, `client_approved` or `unconfirmed`.
 
 ## What remains
 
 - **Prompt injection.** Apple content is untrusted input. AMCP marks it, but the client and its model decide what to do with it. Reading plus sending without confirmation can leak private data to any recipient. There is no recipient list and no rate limit.
 - **Your client.** It receives everything the enabled tools return and passes it to its model.
+- **Approval in the AI app.** AMCP cannot check that a person answered. A Claude Code hook can accept for you, and so can an app that runs without prompts. The dialog on the Mac has no such gap.
 - **Reminders and Calendar writes** need no confirmation per call.
-- **Same-user processes.** A program that runs as you can call the service, edit the policy and change the audit log. It can also script Messages itself.
+- **Same-user processes.** A program that runs as you can call the service, answer an approval in the AI app, edit the policy and change the audit log. It can also script Messages itself.
 - **One permission identity.** macOS assigns the access of all helpers to AMCP.app. The helpers limit code, not permissions.
 - **Contact names.** Phone numbers match on their last 9 digits, so two numbers that differ only in the country code collide. A number that belongs to two contacts gets no name.
 - **Temporary copies** are not encrypted by AMCP and can reach file system snapshots.

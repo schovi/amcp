@@ -61,11 +61,16 @@ Measured on a synthetic library of 500,000 messages and 1 GB: list chats 0.6 s, 
 ## Sending
 
 1. The reader resolves the recipient and notes the highest message row.
-2. The dialog asks the person, unless the policy says otherwise.
+2. A person approves: in the dialog, or in the MCP client. The policy can switch this off.
 3. `osascript` runs a fixed script.
 4. The reader looks for a new outgoing row with the same text for up to 8 seconds and reports its status. No row gives `outcome_unknown`.
 
 Apple accepts an iMessage for a number without an active iMessage device and never delivers it. So an iMessage to one person that stays `sent` is checked until the 8 seconds end, and the result then says that no delivery was confirmed. `messages_thread` shows `delivery` later.
+
+**Approval in the MCP client** takes two requests, because each request has its own connection. `amcp serve` tells the service in `_meta` that the client can ask. The service answers with a draft and the question. `amcp serve` shows the question with MCP elicitation and repeats the call with the answer. The service resolves the recipient again and refuses a draft whose recipient changed.
+
+- A client that declares elicitation may still have no person: `claude -p` and `codex exec` declare it and decline at once. So AMCP never picks this mode by itself.
+- Claude Code 2.1.358 shows three lines of a question and cuts each at the terminal width. A longer message uses the dialog.
 
 A one-person chat is addressed by its handle: on macOS 26 a send to such a chat id can report success and deliver nothing.
 

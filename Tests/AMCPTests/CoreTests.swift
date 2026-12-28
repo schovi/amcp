@@ -39,7 +39,15 @@ func fixture(_ name: String) -> URL {
     #expect(try Policy.load(from: file).notes == .off)
     // A policy saved before the switch existed keeps the confirmation dialog.
     try Data(#"{"reminders":"read","notes":"read","messages":"write"}"#.utf8).write(to: file)
-    #expect(try Policy.load(from: file).confirmSend)
+    #expect(try Policy.load(from: file).sendApproval == .mac)
+    // The on/off switch of older versions keeps its meaning, and the new setting wins over it.
+    for (saved, expected) in [(#""confirmSend":true"#, SendApproval.mac), (#""confirmSend":false"#, .off), (#""confirmSend":false,"sendApproval":"client""#, .client)] {
+        try Data("{\"reminders\":\"read\",\"notes\":\"read\",\"messages\":\"write\",\(saved)}".utf8).write(to: file)
+        #expect(try Policy.load(from: file).sendApproval == expected)
+    }
+    policy.sendApproval = .client
+    try policy.save(to: file)
+    #expect(try Policy.load(from: file).sendApproval == .client)
     #expect(try FileManager.default.attributesOfItem(atPath: file.path)[.posixPermissions] as? Int == 0o600)
     try Data("{\"notes\":\"typo\"}".utf8).write(to: file)
     #expect(throws: (any Error).self) { try Policy.load(from: file) }

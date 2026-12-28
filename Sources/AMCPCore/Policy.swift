@@ -7,15 +7,25 @@ public enum Domain: String, Codable, CaseIterable, Sendable {
 }
 public enum Mode: String, Codable, Sendable { case off, read, write }
 
+/// Where a person approves a message before it leaves the Mac.
+public enum SendApproval: String, Codable, CaseIterable, Sendable {
+    /// In a dialog on this Mac.
+    case mac
+    /// In the MCP client. AMCP trusts the answer of the client. A client that cannot ask, or could cut the message, gets the dialog on this Mac.
+    case client
+    /// Nowhere: `messages_send` sends at once. For a Mac with nobody at the screen.
+    case off
+}
+
 public struct Policy: Codable, Sendable {
     public var reminders: Mode = .read
     public var calendar: Mode = .read
     public var notes: Mode = .read
     public var messages: Mode = .read
     public var contacts: Mode = .read
-    /// Off: `messages_send` sends at once and no person sees the message first. For a Mac with nobody at the screen.
-    public var confirmSend = true
+    public var sendApproval = SendApproval.mac
     public init() {}
+    private enum LegacyKeys: String, CodingKey { case confirmSend }
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         reminders = try container.decode(Mode.self, forKey: .reminders)
@@ -24,7 +34,9 @@ public struct Policy: Codable, Sendable {
         // Policies saved before these domains existed keep working with the default. macOS still asks before any access.
         calendar = try container.decodeIfPresent(Mode.self, forKey: .calendar) ?? .read
         contacts = try container.decodeIfPresent(Mode.self, forKey: .contacts) ?? .read
-        confirmSend = try container.decodeIfPresent(Bool.self, forKey: .confirmSend) ?? true
+        // Older policies hold an on/off switch for the dialog.
+        let asked = try decoder.container(keyedBy: LegacyKeys.self).decodeIfPresent(Bool.self, forKey: .confirmSend) ?? true
+        sendApproval = try container.decodeIfPresent(SendApproval.self, forKey: .sendApproval) ?? (asked ? .mac : .off)
     }
     public func mode(for domain: Domain) -> Mode {
         switch domain {

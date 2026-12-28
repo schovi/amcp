@@ -155,16 +155,21 @@ struct SetupView: View {
         Section("Sending") {
             writeToggle(.messages, "Allow sending messages", detail: "Clients can send text through the Messages app.")
             if model.selection.messages == .write {
-                Toggle(isOn: $model.selection.confirmSend) {
+                Picker(selection: $model.selection.sendApproval) {
+                    Text("On this Mac").tag(SendApproval.mac)
+                    Text("In the AI app").tag(SendApproval.client)
+                    Text("Never").tag(SendApproval.off)
+                } label: {
                     Text("Ask before every message")
-                    if model.selection.confirmSend {
-                        Text("A dialog shows the recipient and the text. Nothing is sent until you click Send.")
-                    } else {
+                    switch model.selection.sendApproval {
+                    case .mac: Text("A dialog shows the recipient and the text. Nothing is sent until you click Send.")
+                    case .client: Text("The AI app asks you. AMCP trusts its answer, and some apps can approve without you. Long messages, and apps that cannot ask, use the dialog on this Mac.")
+                    case .off:
                         Text("A message leaves as soon as the MCP client sends it. Nobody sees it first. Use this only on a Mac with no person at the screen.")
                             .foregroundStyle(.orange)
                     }
                 }
-                permissionRow("Control of Messages", detail: model.selection.confirmSend ? "macOS asks once. AMCP still asks you before every message." : "macOS asks once.",
+                permissionRow("Control of Messages", detail: model.selection.sendApproval == .off ? "macOS asks once." : "macOS asks once. You still approve every message.",
                               granted: false, enabled: model.canRequestMessagesControl,
                               request: { await model.requestMessagesAccess() }, settings: .automation)
             }

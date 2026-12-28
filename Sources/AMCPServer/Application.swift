@@ -39,7 +39,7 @@ public actor Application {
         }
         return available
     }
-    public func call(_ tool: String, arguments: Arguments) async throws -> JSON {
+    public func call(_ tool: String, arguments: Arguments, approval: ClientApproval? = nil) async throws -> JSON {
         // Audit admission before reading private data; a broken audit log fails closed.
         let knownTool = Router.routes.contains { $0.tool == tool } ? tool : "unknown"
         try await audit.append(AuditEvent(tool: knownTool, backend: "policy", result: "requested"))
@@ -61,7 +61,7 @@ public actor Application {
                 contactKeys = index.keys(matchingName: contact).sorted()
             }
             var result: JSON
-            if tool == "messages_send" { result = try await send(arguments, index: index, confirm: policy.confirmSend) }
+            if tool == "messages_send" { result = try await send(arguments, index: index, setting: policy.sendApproval, client: approval) }
             else if route.domain == .contacts {
                 let query = try arguments.requiredString("query"), limit = try arguments.limit()
                 result = .array(try await contactIndex { !$0.search(query, limit: 1).isEmpty }.search(query, limit: limit).map(\.json))
@@ -98,7 +98,7 @@ public actor Application {
         var domains: [String: JSON] = [:]
         for (domain, status) in zip(checked, statuses.withLock { $0 }) {
             var details: [String: JSON] = ["mode": .string(policy.mode(for: domain).rawValue), "status": .string(status)]
-            if domain == .messages, policy.messages == .write { details["send_confirmation"] = .bool(policy.confirmSend) }
+            if domain == .messages, policy.messages == .write { details["send_approval"] = .string(policy.sendApproval.rawValue) }
             domains[domain.rawValue] = .object(details)
         }
         return .object(["version": .string(AMCPVersion.current), "executor": .string(ProcessInfo.processInfo.processName), "domains": .object(domains), "permission_prompts": .bool(false), "architecture": .string(bridge == nil ? "in-process; TCC attribution unverified" : "subprocess helpers; responsible TCC identity depends on launcher")])
@@ -116,9 +116,23 @@ public actor Application {
         catch { return "Database missing or inaccessible; check Full Disk Access and file location" }
     }
 
-    /// Resolve, confirm, send, then report only what Messages recorded. An uncertain send is never repeated.
-    private func send(_ arguments: Arguments, index: ContactIndex?, confirm: Bool) async throws -> JSON {
+    /// Resolve, approve, send, then report only what Messages recorded. An uncertain send is never repeated.
+    /// When the client asks the person, this runs twice: the first call returns the question, the second one brings the answer.
+    private func send(_ arguments: Arguments, index: ContactIndex?, setting: SendApproval, client: ClientApproval?) async throws -> JSON {
         guard let sender else { throw AMCPError.unavailable("Sending needs the AMCP background service; open AMCP.app") }
+        func record(_ outcome: String) async throws { try await audit.append(AuditEvent(tool: "messages_send", backend: "applescript", result: outcome)) }
+        let expired = AMCPError.unavailable("This approval is no longer valid. Nothing was sent. Call messages_send again to ask the person again.")
+        var approved: SendDrafts.Draft?
+        if case .answered(let id, let answer)? = client {
+            // The setting can change while the person reads the question.
+            guard let draft = await SendDrafts.shared.take(id), setting == .client, draft.arguments == arguments else { throw expired }
+            try await record("client_\(answer.rawValue)")
+            switch answer {
+            case .approved: approved = draft
+            case .declined: throw AMCPError.denied("The person did not approve this message. Nothing was sent. Do not send it again unless they ask.")
+            case .unanswered: throw AMCPError.denied("Nobody answered the approval request in this app. Nothing was sent. Tell the person, and do not send it again unless they ask.")
+            }
+        }
         let bridge = self.bridge, source = paths.messages
         let reader: @Sendable (JSON) throws -> JSON = { stage in
             if let bridge { return try bridge.call(BackendRequest(tool: "messages_send", arguments: arguments, send: stage), domain: .messages) }
@@ -134,13 +148,25 @@ public actor Application {
         // Another person can name a group. A line break in that name could push the real participants out of the dialog.
         let name = target["name"]?.string?.components(separatedBy: .newlines).joined(separator: " ").prefix(80)
         let preview = SendPreview(title: name.map(String.init) ?? people, detail: "\(people) · \(mode == "chat" ? "group conversation" : service)", text: text)
-        // The dialog can stay open for most of a minute; keep that wait off the actor and the cooperative pool.
-        let confirmed = try await !confirm ? true : withCheckedThrowingContinuation { (continuation: CheckedContinuation<Bool, any Error>) in
-            DispatchQueue.global().async { continuation.resume(with: Result { try sender.confirm(preview) }) }
-        }
-        try await audit.append(AuditEvent(tool: "messages_send", backend: "applescript", result: !confirm ? "unconfirmed" : confirmed ? "confirmed" : "declined"))
-        guard confirmed else {
-            throw AMCPError.denied("The person at the Mac did not confirm this message. Nothing was sent. Do not send it again unless they ask.")
+        let recipient = target.filter { $0.key != "baseline" }
+        if let approved {
+            // A renamed group or a new participant is not what the person approved.
+            guard approved.recipient == recipient else { throw expired }
+        } else if setting == .client, client == .canAsk, let question = ClientApproval.question(preview) {
+            try await record("client_asked")
+            let draft = await SendDrafts.shared.add(.init(arguments: arguments, recipient: recipient))
+            return .object(["status": .string(ClientApproval.required), "draft": .string(draft), "message": .string(question)])
+        } else if setting == .off {
+            try await record("unconfirmed")
+        } else {
+            // The dialog can stay open for most of a minute; keep that wait off the actor and the cooperative pool.
+            let confirmed = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Bool, any Error>) in
+                DispatchQueue.global().async { continuation.resume(with: Result { try sender.confirm(preview) }) }
+            }
+            try await record(confirmed ? "confirmed" : "declined")
+            guard confirmed else {
+                throw AMCPError.denied("The person at the Mac did not confirm this message. Nothing was sent. Do not send it again unless they ask.")
+            }
         }
         var rejection: String?
         do { try sender.send(mode, address, service, text) }

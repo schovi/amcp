@@ -26,10 +26,24 @@ Notes and Messages share this permission. AMCP cannot request it:
 
 If macOS wants an executable, **Setup → Copy Daemon Path** in the menu gives the path.
 
-## Sending without a person at the Mac
+## Where you approve a message
 
-Every send waits for a click, so on an unattended Mac every send is declined.
-Switch off **Ask before every message**, or run `amcp config send-confirmation off`. Read the [risk](SECURITY.md#what-remains) first.
+**Ask before every message** in the Messages pane has three settings. `amcp config send-approval` sets the same.
+
+| Setting | Command line | What happens |
+|---|---|---|
+| On this Mac (default) | `mac` | A dialog on this Mac shows the message. No click in 45 seconds counts as no |
+| In the AI app | `client` | The AI app shows the message and asks you. No answer in 2 minutes counts as no |
+| Never | `off` | The message leaves at once. Read the [risk](SECURITY.md#what-remains) first |
+
+**In the AI app** needs an app that supports MCP elicitation, such as Claude Code or Codex. The dialog on this Mac still asks when:
+
+- the app does not support it,
+- the recipient and the text do not fit in three lines of 70 characters, because an app can hide the rest,
+- the message contains tabs or invisible characters.
+
+In a terminal, keep the window at least 75 columns wide.
+Without a person, for example in `claude -p`, the app declines and nothing is sent. On an unattended Mac only **Never** sends.
 
 ## General
 

@@ -37,12 +37,12 @@ private final class Recorder: @unchecked Sendable {
     var all: [String] { lock.withLock { values } }
 }
 
-private func application(_ directory: URL, database: URL, sender: MessageSender, confirmSend: Bool = true) async throws -> Application {
+private func application(_ directory: URL, database: URL, sender: MessageSender, approval: SendApproval = .mac) async throws -> Application {
     let paths = DataPaths(root: directory, messages: database, notes: fixture("NoteStore.sqlite"), contacts: fixture("contacts.json"))
     var policy = Policy()
     try policy.set(.reminders, .off)
     try policy.set(.messages, .write)
-    policy.confirmSend = confirmSend
+    policy.sendApproval = approval
     try policy.save(to: paths.policy)
     return await Application(paths: paths, messageSender: sender)
 }
@@ -162,13 +162,13 @@ private func application(_ directory: URL, database: URL, sender: MessageSender,
         calls.add(text)
         execute("INSERT INTO message VALUES ('out', 'Synthetic hello', NULL, 9, 1, 1, 1, 0, 1, 0); INSERT INTO chat_message_join VALUES (1, 4);", at: database)
     })
-    let app = try await application(directory, database: database, sender: sender, confirmSend: false)
+    let app = try await application(directory, database: database, sender: sender, approval: .off)
     let result = try await app.call("messages_send", arguments: ["chat_id": .string("chat-1"), "text": .string("Synthetic hello")]).encoded()
     #expect(calls.all == ["Synthetic hello"] && result.contains(#""status":"sent""#))
     #expect(try String(contentsOf: directory.appendingPathComponent("audit.jsonl"), encoding: .utf8).contains(#""result":"unconfirmed""#))
     // The model and the person both see that nobody checks the message.
     #expect(try await MCPService.tools(for: app).first { $0.name == "messages_send" }?.description?.contains("Nobody confirms it") == true)
-    #expect(try await app.doctor().encoded().contains(#""send_confirmation":false"#))
+    #expect(try await app.doctor().encoded().contains(#""send_approval":"off""#))
 }
 
 @Test func unrecordedSendIsUnknownAndRejectedSendIsAnError() async throws {

@@ -35,7 +35,7 @@ AMCP is a small Mac app with a background service. It speaks [MCP](https://model
 
 ## You confirm every message
 
-Sending is off until you allow it. After that, AMCP shows you the recipient and the full text each time. By default, nothing leaves until you click **Send**.
+Sending is off until you allow it. After that, AMCP shows you the recipient and the full text each time. By default, nothing leaves until you click **Send**. You can also [approve in your AI app](docs/SETUP.md#where-you-approve-a-message).
 
 <p align="center">
   <picture>
@@ -133,7 +133,8 @@ Every parameter is in [docs/tools.yaml](docs/tools.yaml).
 
 A note, message or event can contain text that tries to give your AI instructions. AMCP marks Apple content as untrusted, but the model decides what to do with it.
 
-- **Keep "Ask before every message" on.** With that switch off, a message leaves as soon as the AI app asks. Text in a message that you received could then make the AI send your private data to someone. Switch it off only on a Mac with no person at the screen, and only if you accept that risk.
+- **Keep "Ask before every message" on.** With **Never**, a message leaves as soon as the AI app asks. Text in a message that you received could then make the AI send your private data to someone. Use it only on a Mac with no person at the screen, and only if you accept that risk.
+- **"On this Mac" is the safest choice.** With **In the AI app**, AMCP trusts the answer of that app, and some apps can approve without you.
 - **Reminders and events have no dialog.** Once you allow changes there, AMCP makes them at once.
 
 [SECURITY.md](docs/SECURITY.md) lists every boundary and its limits.
