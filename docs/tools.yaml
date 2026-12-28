@@ -197,7 +197,7 @@ tools:
       openWorldHint: false
       readOnlyHint: true
       title: "Read a message chat"
-    description: "Read one chat, newest message first. kind separates a message from a reaction, a system event, app content, an attachment and an unsent message. reply_to is the id of the answered message. Attachments are listed by name, type and size only."
+    description: "Read one chat, newest message first. kind separates a message from a reaction, a system event, app content, an attachment and an unsent message. reply_to is the id of the answered message. Attachments are listed by name, type and size only. service names iMessage, SMS or RCS. The person's own messages carry delivery: pending, sent, delivered or failed; sent means that no delivery was confirmed, not that it failed."
     inputSchema:
       additionalProperties: false
       properties:

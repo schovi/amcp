@@ -82,7 +82,7 @@ public struct MessagesReader: Sendable {
         }
         let available = try database.columns("message")
         let optional = ["associated_message_type", "associated_message_guid", "item_type", "balloon_bundle_id", "cache_has_attachments",
-                        "date_edited", "thread_originator_guid"].filter(available.contains)
+                        "date_edited", "thread_originator_guid", "service", "error", "is_sent", "is_delivered"].filter(available.contains)
         let started = Date()
         var results: [(row: Int64, message: [String: JSON])] = []
         var position: (date: Int64, row: Int64) = (0, 0)
@@ -160,6 +160,8 @@ public struct MessagesReader: Sendable {
         if let search, !(text?.localizedStandardContains(search) ?? false) { return nil }
         object["text"] = text.map(JSON.string) ?? .null
         object["date"] = Self.isoDate(row["date"])
+        if let service = row["service"]?.string, !service.isEmpty { object["service"] = .string(service) }
+        if row["is_from_me"] == .integer(1), let delivery = Self.delivery(row) { object["delivery"] = .string(delivery) }
         return object.merging(Self.classification(row, hasText: text != nil, decoded: object["decode_error"] == nil)) { $1 }
     }
 
@@ -187,6 +189,14 @@ public struct MessagesReader: Sendable {
         guard case .integer(let raw) = value, raw > 0 else { return .null }
         let seconds = raw >= 1_000_000_000_000 ? Double(raw) / 1_000_000_000 : Double(raw)
         return .string(DateInput.text(Date(timeIntervalSinceReferenceDate: seconds)))
+    }
+
+    /// Delivery state of an outgoing row. Nil when the database records none.
+    static func delivery(_ row: [String: SQLValue]) -> String? {
+        func flag(_ name: String) -> Bool? { if case .integer(let value) = row[name] { value != 0 } else { nil } }
+        if flag("error") == true { return "failed" }
+        if flag("is_delivered") == true { return "delivered" }
+        return flag("is_sent").map { $0 ? "sent" : "pending" }
     }
 
     /// What kind of row this is. Without it, tapbacks, group events and app content look like empty or odd messages.

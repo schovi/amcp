@@ -232,3 +232,37 @@ private func application(_ directory: URL, database: URL, sender: MessageSender,
     _ = try await cache.index(key: "c", load: load)
     #expect(loads.count == 3)
 }
+
+@Test func undeliveredIMessageIsFlaggedAndThreadShowsDelivery() async throws {
+    let directory = try temporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let database = try sendFixture(directory)
+    execute("ALTER TABLE message ADD COLUMN service TEXT;", at: database)
+    // Columns: guid, text, attributedBody, date, is_from_me, is_read, handle_id, error, is_sent, is_delivered, service.
+    // A number without an active iMessage device: Apple accepts the message and no receipt ever comes.
+    let lost = MessageSender(receiptDeadline: 1, confirm: { _ in true }, send: { _, _, _, _ in
+        execute("INSERT INTO message VALUES ('lost', 'hello', NULL, 9, 1, 0, 2, 0, 1, 0, 'iMessage'); INSERT INTO chat_message_join VALUES (2, 4);", at: database)
+    })
+    let app = try await application(directory, database: database, sender: lost)
+    let unreached = try await app.call("messages_send", arguments: ["to": .string("+420777000111"), "text": .string("hello")]).encoded()
+    #expect(unreached.contains(#""status":"sent""#) && unreached.contains("no active iMessage"))
+    // A receipt that arrives during the wait turns the result into delivered.
+    let reached = MessageSender(receiptDeadline: 5, confirm: { _ in true }, send: { _, _, _, _ in
+        execute("INSERT INTO message VALUES ('ok', 'again', NULL, 10, 1, 0, 2, 0, 1, 0, 'iMessage'); INSERT INTO chat_message_join VALUES (2, 5);", at: database)
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.5) { execute("UPDATE message SET is_delivered = 1 WHERE guid = 'ok';", at: database) }
+    })
+    let delivered = try await application(directory, database: database, sender: reached).call("messages_send", arguments: ["to": .string("+420777000111"), "text": .string("again")]).encoded()
+    #expect(delivered.contains(#""status":"delivered""#) && !delivered.contains("note"))
+    // The thread shows each message's service, and delivery only on outgoing ones.
+    execute("INSERT INTO message VALUES ('in', 'reply', NULL, 11, 0, 1, 2, 0, 0, 0, 'SMS'); INSERT INTO chat_message_join VALUES (2, 6);", at: database)
+    let thread = try await app.call("messages_thread", arguments: ["chat_id": .string("group-1")]).encoded()
+    #expect(thread.contains(#""delivery":"sent""#) && thread.contains(#""delivery":"delivered""#) && thread.contains(#""service":"SMS""#))
+    #expect(thread.components(separatedBy: #""delivery""#).count == 3)
+    // A group send does not wait for a receipt and gets no warning.
+    let group = MessageSender(receiptDeadline: 30, confirm: { _ in true }, send: { _, _, _, _ in
+        execute("INSERT INTO message VALUES ('team', 'all', NULL, 12, 1, 0, 0, 0, 1, 0, 'iMessage'); INSERT INTO chat_message_join VALUES (2, 7);", at: database)
+    })
+    let started = Date()
+    let team = try await application(directory, database: database, sender: group).call("messages_send", arguments: ["chat_id": .string("group-1"), "text": .string("all")]).encoded()
+    #expect(team.contains(#""status":"sent""#) && !team.contains("note") && Date().timeIntervalSince(started) < 10)
+}

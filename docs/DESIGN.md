@@ -65,8 +65,10 @@ Measured on a synthetic library of 500,000 messages and 1 GB: list chats 0.6 s, 
 3. `osascript` runs a fixed script.
 4. The reader looks for a new outgoing row with the same text for up to 8 seconds and reports its status. No row gives `outcome_unknown`.
 
+Apple accepts an iMessage for a number without an active iMessage device and never delivers it. So an iMessage to one person that stays `sent` is checked until the 8 seconds end, and the result then says that no delivery was confirmed. `messages_thread` shows `delivery` later.
+
 A one-person chat is addressed by its handle: on macOS 26 a send to such a chat id can report success and deliver nothing.
 
 ## Not verified on real data
 
-Calendar, reminder due dates, note formatting and the send script have tests with synthetic data only. Group sends by chat id are also unverified.
+Calendar, reminder due dates, note formatting and the send script have tests with synthetic data only. Group sends by chat id are also unverified, and so are delivery receipts in groups: AMCP does not wait for one there.

@@ -83,14 +83,10 @@ extension MessagesReader {
             }
             var result: [String: JSON] = ["found": .bool(true), "message_id": row["id"]?.json ?? .null, "chat_id": chat.map(JSON.string) ?? .null]
             if let service = row["service"]?.string { result["service"] = .string(service) }
-            func flag(_ name: String) -> Bool { if case .integer(let value) = row[name] { value != 0 } else { false } }
-            if chat == nil {
-                result["status"] = .string("failed")
-                result["note"] = .string("Messages recorded the message without a conversation, so it was not delivered.")
-            } else if flag("error") { result["status"] = .string("failed"); result["note"] = .string("Messages reported a delivery error.") }
-            else if flag("is_delivered") { result["status"] = .string("delivered") }
-            else if !available.contains("is_sent") || flag("is_sent") { result["status"] = .string("sent") }
-            else { result["status"] = .string("pending") }
+            let status = chat == nil ? "failed" : Self.delivery(row) ?? "sent"
+            result["status"] = .string(status)
+            if chat == nil { result["note"] = .string("Messages recorded the message without a conversation, so it was not delivered.") }
+            else if status == "failed" { result["note"] = .string("Messages reported a delivery error.") }
             return .object(result)
         }
         return .object(["found": .bool(false)])

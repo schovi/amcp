@@ -146,18 +146,28 @@ public actor Application {
         do { try sender.send(mode, address, service, text) }
         catch AMCPError.unavailable(let message) { rejection = message }
         // A rejected request still gets a short check: a message that left anyway must not be reported as unsent.
-        let deadline = Date().addingTimeInterval(rejection == nil ? sender.receiptDeadline : min(2, sender.receiptDeadline))
+        let wait = rejection == nil ? sender.receiptDeadline : min(2, sender.receiptDeadline)
+        let deadline = Date().addingTimeInterval(wait)
         let stage = JSON.object(["stage": .string("receipt"), "baseline": baseline, "mode": .string(mode), "target": .string(address)])
+        // Apple accepts an iMessage for a number without an active iMessage device and never delivers it, so "sent" waits for the receipt.
+        // Only for one person: whether Messages records a receipt for a group is not verified.
+        func undelivered(_ row: [String: JSON]) -> Bool { mode == "participant" && row["status"] == .string("sent") && row["service"] == .string("iMessage") }
         var receipt: [String: JSON]?
         while true {
             if case .object(let found)? = try? reader(stage), found["found"] == .bool(true) {
                 receipt = found
-                if found["status"] != .string("pending") { break }
+                if found["status"] != .string("pending"), !undelivered(found) { break }
             }
             guard Date() < deadline else { break }
             try await Task.sleep(for: .milliseconds(400))
         }
-        if var receipt { receipt["found"] = nil; return .object(receipt) }
+        if var receipt {
+            receipt["found"] = nil
+            if undelivered(receipt) {
+                receipt["note"] = .string("iMessage confirmed no delivery within \(Int(wait.rounded(.up))) seconds. The other device may be offline, or this address may have no active iMessage. Check delivery later with messages_thread. Ask the person before you send it again, for example with service SMS.")
+            }
+            return .object(receipt)
+        }
         if let rejection { throw AMCPError.unavailable("\(rejection) Messages recorded no outgoing message, so nothing was sent.") }
         return .object(["status": .string("outcome_unknown"), "note": .string("Messages accepted the request but recorded no outgoing message yet. It may still send. Ask the person to check the Messages app. Do not send again.")])
     }
