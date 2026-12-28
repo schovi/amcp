@@ -78,19 +78,17 @@ public final class CalendarBackend {
 
     private func events(in range: EventRange, _ arguments: Arguments) throws -> JSON {
         let calendars = try arguments["calendar_id"]?.string.map { [try calendar($0)] }
-        let query = arguments["query"]?.string, limit = try arguments.limit()
+        let query = arguments["query"]?.string
         let found = store.events(matching: store.predicateForEvents(withStart: range.start, end: range.end, calendars: calendars))
             .filter { event in
                 guard let query else { return true }
                 return [event.title, event.location, event.notes].contains { $0?.localizedStandardContains(query) == true }
                     || (event.attendees ?? []).contains { $0.name?.localizedStandardContains(query) == true }
             }
-            .sorted { ($0.startDate, $0.title ?? "") < ($1.startDate, $1.title ?? "") }
-        return .object([
+            .sorted { ($0.startDate, $0.title ?? "", $0.calendarItemIdentifier) < ($1.startDate, $1.title ?? "", $1.calendarItemIdentifier) }
+        return try eventKitPage(found, key: "events", arguments: arguments, fields: [
             "start": .string(DateInput.text(range.start)), "end": .string(DateInput.text(range.end)),
-            "events": .array(found.prefix(limit).map(Self.json)),
-            "total": .number(Double(found.count)),
-        ])
+        ], identifier: { "\($0.calendarItemIdentifier):\($0.startDate.timeIntervalSinceReferenceDate)" }, render: Self.json)
     }
 
     private func create(_ draft: EventDraft) throws -> JSON {

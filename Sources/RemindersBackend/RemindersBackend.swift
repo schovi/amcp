@@ -70,7 +70,6 @@ public final class RemindersBackend {
         let query = arguments["query"]?.string
         let completed = arguments["completed"]?.boolean
         let dueAfter = try arguments.date("due_after")?.date, dueBefore = try arguments.date("due_before")?.rangeEnd
-        let limit = try arguments.limit()
         return try await withCheckedThrowingContinuation { continuation in
             store.fetchReminders(matching: predicate) { reminders in
                 guard let reminders else {
@@ -82,7 +81,9 @@ public final class RemindersBackend {
                     (query == nil || (reminder.title ?? "").localizedStandardContains(query!) ||
                      (reminder.notes ?? "").localizedStandardContains(query!))
                 }.sorted { ReminderSortKey($0) < ReminderSortKey($1) }
-                continuation.resume(returning: .object(["reminders": .array(result.prefix(limit).map(Self.json)), "total": .number(Double(result.count))]))
+                continuation.resume(with: Result {
+                    try eventKitPage(result, key: "reminders", arguments: arguments, identifier: { $0.calendarItemIdentifier }, render: Self.json)
+                })
             }
         }
     }
@@ -116,6 +117,12 @@ struct DueDate {
         guard let date = DateInput.calendar.date(from: components) else { return nil }
         self.date = date
     }
+    static func validateAlarms(_ dates: [Date], beforeChanging components: DateComponents?) throws {
+        guard !dates.isEmpty else { return }
+        guard let old = DueDate(components), !old.dayOnly, dates == [old.date] else {
+            throw AMCPError.invalid("Custom alarms found. Change the due date in Reminders to keep your alerts.")
+        }
+    }
     /// `before` is exclusive. A reminder without a due date never matches a due filter.
     static func matches(_ components: DateComponents?, after: Date?, before: Date?) -> Bool {
         guard after != nil || before != nil else { return true }
@@ -146,6 +153,10 @@ private struct EventKitWritingStore: ReminderWritingStore {
         } else {
             reminder = EKReminder(eventStore: store)
         }
+        let changeDue = reminder.dueDateComponents != draft.due
+        if changeDue {
+            try DueDate.validateAlarms((reminder.alarms ?? []).compactMap(\.absoluteDate), beforeChanging: reminder.dueDateComponents)
+        }
         if identifier == nil || draft.listID != reminder.calendar.calendarIdentifier {
             guard identifier == nil || reminder.calendar.allowsContentModifications else { throw AMCPError.denied("Reminders list is read-only") }
             // A wrong list id must fail, not fall back to the default list.
@@ -160,7 +171,7 @@ private struct EventKitWritingStore: ReminderWritingStore {
         reminder.notes = draft.notes
         reminder.isCompleted = draft.completed
         reminder.priority = draft.priority
-        if reminder.dueDateComponents != draft.due {
+        if changeDue {
             reminder.dueDateComponents = draft.due
             // Reminders notifies through an alarm, not through the due date. Location alarms stay.
             for alarm in reminder.alarms ?? [] where alarm.absoluteDate != nil { reminder.removeAlarm(alarm) }

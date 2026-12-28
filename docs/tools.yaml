@@ -52,12 +52,15 @@ tools:
       openWorldHint: false
       readOnlyHint: true
       title: "Find calendar events"
-    description: "List calendar events in time order, repeating events included. Default range: 7 days from today. total counts every match; raise limit or shorten the range when it exceeds the returned events. The end date of an all-day event is its last day."
+    description: "List calendar events in time order, repeating events included. Default range: 7 days from today. total counts every match. Continue with next_cursor when scan_complete is false. The end date of an all-day event is its last day."
     inputSchema:
       additionalProperties: false
       properties:
         calendar_id:
           description: "Calendar id from calendar_list."
+          type: "string"
+        cursor:
+          description: "next_cursor from the previous result, to continue where it stopped. Keep the other arguments the same."
           type: "string"
         end:
           description: "End of the range; a plain date includes that day. Default: 7 days after start. 2026-12-24, or 2026-12-24T15:00 in local time."
@@ -216,6 +219,9 @@ tools:
         since:
           description: "Sent at or after this. 2026-12-24, or 2026-12-24T15:00 in local time."
           type: "string"
+        unread_only:
+          description: "Return only unread incoming messages counted by messages_chats."
+          type: "boolean"
         until:
           description: "Sent before this time, or up to the end of this date. 2026-12-24, or 2026-12-24T15:00 in local time."
           type: "string"
@@ -358,13 +364,16 @@ tools:
       openWorldHint: false
       readOnlyHint: true
       title: "Find reminders"
-    description: "Find reminders by text, list, completion or due date. Order: open ones first, then by due date. total counts every match; raise limit or narrow the search when it exceeds the returned reminders. For overdue reminders use completed=false and due_before with the current time."
+    description: "Find reminders by text, list, completion or due date. Order: open ones first, then by due date. total counts every match. Continue with next_cursor when scan_complete is false. For overdue reminders use completed=false and due_before with the current time."
     inputSchema:
       additionalProperties: false
       properties:
         completed:
           description: "true for done, false for open. Default: both."
           type: "boolean"
+        cursor:
+          description: "next_cursor from the previous result, to continue where it stopped. Keep the other arguments the same."
+          type: "string"
         due_after:
           description: "Due at or after this. 2026-12-24, or 2026-12-24T15:00 in local time."
           type: "string"
@@ -392,7 +401,7 @@ tools:
       openWorldHint: false
       readOnlyHint: false
       title: "Change a reminder"
-    description: "Change a reminder. Only the fields you pass change. An empty string clears notes or due."
+    description: "Change a reminder. Only the fields you pass change. An empty string clears notes or due. Change due in Reminders if custom alarms block the update."
     inputSchema:
       additionalProperties: false
       properties:
