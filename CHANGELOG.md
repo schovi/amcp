@@ -2,6 +2,12 @@
 
 Each section is also the text of the [GitHub release](https://github.com/schovi/amcp/releases).
 
+## Unreleased
+
+### Added
+
+- AMCP has its own icon: a door with a handle. You see it on the app, in the menu bar and in the dialog that asks before a message leaves.
+
 ## 0.2.0
 
 ### Added

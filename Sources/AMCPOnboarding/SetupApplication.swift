@@ -100,10 +100,21 @@ private final class SetupDelegate: NSObject, NSApplicationDelegate, NSMenuItemVa
         // Status checks never prompt for consent. A stopped service starts here, so no manual step is needed after an install.
         Task { await model.startServiceIfStopped() }
     }
+    private static func menuBarImage() -> NSImage {
+        let image = NSImage(size: NSSize(width: 18, height: 18), flipped: true) { area in
+            guard let context = NSGraphicsContext.current?.cgContext else { return false }
+            AppIcon.drawGlyph(in: context, area: area, arch: .black, door: .black)
+            return true
+        }
+        // macOS colors a template for the light, dark and highlighted menu bar.
+        image.isTemplate = true
+        image.accessibilityDescription = "AMCP"
+        return image
+    }
     private func showStatusItem(_ visible: Bool) {
         if visible, statusItem == nil {
             let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-            item.button?.image = NSImage(systemSymbolName: "app.connected.to.app.below.fill", accessibilityDescription: "AMCP")
+            item.button?.image = Self.menuBarImage()
             let menu = NSMenu()
             menu.delegate = self
             statusLine = menu.addItem(withTitle: model.serviceRunning ? "Service running" : "Service not running", action: nil, keyEquivalent: "")

@@ -19,7 +19,7 @@ public enum SetupBundle {
         }
         let info: [String: Any] = [
             "CFBundleIdentifier": identifier, "CFBundleName": "AMCP", "CFBundleDisplayName": "AMCP",
-            "CFBundleExecutable": "amcpd", "CFBundlePackageType": "APPL", "CFBundleVersion": AMCPVersion.current,
+            "CFBundleExecutable": "amcpd", "CFBundleIconFile": "AppIcon", "CFBundlePackageType": "APPL", "CFBundleVersion": AMCPVersion.current,
             "CFBundleShortVersionString": AMCPVersion.current, "LSMinimumSystemVersion": "14.0",
             "NSPrincipalClass": "NSApplication", "NSHighResolutionCapable": true,
             // No Dock icon. The window and the menu bar item are the app's whole surface.
@@ -51,6 +51,9 @@ public enum SetupBundle {
             try manager.copyItem(at: sourceDirectory.appendingPathComponent(name), to: target)
             try manager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: target.path)
         }
+        let resources = staging.appendingPathComponent("Contents/Resources")
+        try manager.createDirectory(at: resources, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o755])
+        try AppIcon.icns().write(to: resources.appendingPathComponent("AppIcon.icns"))
         let data = try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
         try data.write(to: staging.appendingPathComponent("Contents/Info.plist"))
         if manager.fileExists(atPath: destination.path) {

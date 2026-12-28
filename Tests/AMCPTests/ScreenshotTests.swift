@@ -21,6 +21,8 @@ private final class FrontWindow: NSWindow {
     // The default blue accent, for this process only. The images must not depend on the settings of the Mac that draws them.
     UserDefaults.standard.setVolatileDomain(["AppleAccentColor": 4], forName: UserDefaults.argumentDomain)
     _ = NSApplication.shared
+    try writePNG(NSBitmapImageRep(cgImage: AppIcon.image(pixels: 512)), to: output.appendingPathComponent("icon.png"))
+    try writePNG(socialPreview(), to: output.appendingPathComponent("social-preview.png"))
     for (name, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
         let directory = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -42,11 +44,36 @@ private final class FrontWindow: NSWindow {
         }
 
         let alert = SendConfirmation.alert(for: SendPreview(title: "Anna Smith", detail: "Anna Smith (+12025550143) · iMessage", text: "Dinner at 7 still works for me. Should I bring dessert?"))
-        // AMCP has no icon of its own, so macOS shows the generic app icon.
-        alert.icon = NSWorkspace.shared.icon(for: .applicationBundle)
+        // macOS takes the icon from the app bundle. This test runs outside of it.
+        alert.icon = NSImage(cgImage: try AppIcon.image(pixels: 512), size: NSSize(width: 256, height: 256))
         alert.layout()
         try await write(alert.window, appearance, to: output.appendingPathComponent("send-dialog-\(name).png"), corner: 26)
     }
+}
+
+private func writePNG(_ image: NSBitmapImageRep, to url: URL) throws {
+    try #require(image.representation(using: .png, properties: [:])).write(to: url)
+}
+
+/// The image that GitHub shows for a link to the repo, in the size that GitHub asks for.
+private func socialPreview() throws -> NSBitmapImageRep {
+    let image = try #require(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 1280, pixelsHigh: 640, bitsPerSample: 8, samplesPerPixel: 4,
+                                              hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+    NSGraphicsContext.saveGraphicsState()
+    defer { NSGraphicsContext.restoreGraphicsState() }
+    let context = try #require(NSGraphicsContext(bitmapImageRep: image))
+    NSGraphicsContext.current = context
+    NSColor.white.setFill()
+    NSRect(x: 0, y: 0, width: 1280, height: 640).fill()
+    context.cgContext.draw(try AppIcon.image(pixels: 1024), in: CGRect(x: 60, y: 120, width: 400, height: 400))
+    func write(_ text: String, size: CGFloat, weight: NSFont.Weight, color: NSColor, at point: NSPoint) {
+        NSAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: size, weight: weight), .foregroundColor: color]).draw(at: point)
+    }
+    let ink = NSColor(srgbRed: 0.11, green: 0.11, blue: 0.2, alpha: 1), quiet = NSColor(srgbRed: 0.36, green: 0.36, blue: 0.46, alpha: 1)
+    write("AMCP", size: 116, weight: .bold, color: ink, at: NSPoint(x: 500, y: 320))
+    write("Your AI assistant, your Mac’s apps.", size: 40, weight: .medium, color: ink, at: NSPoint(x: 506, y: 254))
+    write("Reminders · Calendar · Notes · Messages · Contacts", size: 28, weight: .regular, color: quiet, at: NSPoint(x: 506, y: 198))
+    return image
 }
 
 /// The SDK hides this function from Swift. A process may read its own windows without the Screen Recording permission.

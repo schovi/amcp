@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/images/icon.png" width="128" alt="AMCP icon: a yellow door with a handle, in a white arch.">
+</p>
+
 # AMCP
 
 **Let your AI assistant use the Apple apps on your Mac: Reminders, Calendar, Notes, Messages and Contacts.**

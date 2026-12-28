@@ -7,7 +7,7 @@ It runs on the Mac that holds the Developer ID key, not in GitHub Actions, so th
 ## Release a version
 
 1. Set the version in `Sources/AMCPCore/Version.swift`.
-2. Add a `## <version>` section to `CHANGELOG.md`. It becomes the text of the release, so write it for users.
+2. In `CHANGELOG.md`, rename `## Unreleased` to `## <version>`, or add that section. It becomes the text of the release, so write it for users.
 3. Run `make test`. It refreshes `docs/tools.yaml`.
 4. Commit these files and push them to `main`.
 5. Run `make release`. It unlocks the signing keychain first.
