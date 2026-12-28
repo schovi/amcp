@@ -57,8 +57,8 @@ open /Applications/AMCP.app
 
 In the AMCP window:
 
-1. Open each app in the sidebar, choose what to expose, and click **Save Selections**.
-2. Click **Request Access…** for Reminders, Calendar and Contacts.
+1. Open each app in the sidebar and choose what to expose. If you changed something, click **Save Selections**.
+2. In the Reminders, Calendar and Contacts panes, click **Request Access…**.
 3. For Notes and Messages, add AMCP.app in System Settings → Privacy & Security → Full Disk Access. AMCP reads their databases, and macOS protects those with this permission.
 4. In **Background Service**, click **Start or Restart Service**, then **Check Access**.
 
