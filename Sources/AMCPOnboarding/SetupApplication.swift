@@ -58,6 +58,22 @@ public enum SetupApplication {
     }
 }
 
+/// The parts of the window that the screenshots share with the app.
+@MainActor
+enum SettingsWindow {
+    /// The sidebar reaches to the top of the window, as in System Settings.
+    static let style: NSWindow.StyleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
+    static func fill(_ window: NSWindow, with view: SetupView) {
+        let controller = NSHostingController(rootView: view)
+        // The window takes its title from the open pane.
+        controller.sceneBridgingOptions = [.title, .toolbars]
+        window.toolbarStyle = .unified
+        window.contentViewController = controller
+        window.contentMinSize = SetupView.minimumSize
+        window.setContentSize(NSSize(width: 760, height: 640))
+    }
+}
+
 @MainActor
 private final class SetupDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDelegate {
     private let model: SetupModel
@@ -73,12 +89,10 @@ private final class SetupDelegate: NSObject, NSApplicationDelegate, NSMenuItemVa
         super.init()
     }
     func applicationDidFinishLaunching(_ notification: Notification) {
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 660, height: 780), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
-        window.title = "AMCP Settings"
-        window.contentViewController = NSHostingController(rootView: SetupView(model: model, quit: { [weak self] in self?.quitEverything() }))
-        window.contentMinSize = NSSize(width: 620, height: 680)
+        let window = NSWindow(contentRect: .zero, styleMask: SettingsWindow.style, backing: .buffered, defer: false)
+        SettingsWindow.fill(window, with: SetupView(model: model, quit: { [weak self] in self?.quitEverything() }))
         window.isReleasedWhenClosed = false
-        window.setFrameAutosaveName("AMCPSetup")
+        window.setFrameAutosaveName("AMCPSettings")
         window.center()
         self.window = window
         buildMenu()

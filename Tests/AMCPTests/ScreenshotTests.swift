@@ -8,6 +8,7 @@ import AMCPCore
 /// Controls of an offscreen window look inactive. AppKit asks these private methods, so only this test code may use them.
 private final class FrontWindow: NSWindow {
     override var isKeyWindow: Bool { true }
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
     @objc(_hasKeyAppearance) func hasKeyAppearance() -> Bool { true }
     @objc(_hasActiveControls) func hasActiveControls() -> Bool { true }
 }
@@ -33,15 +34,12 @@ private final class FrontWindow: NSWindow {
             }))])
         }, startBackgroundService: {}, stopBackgroundService: {})
         await model.checkAccess()
-        let window = FrontWindow(contentRect: NSRect(x: 0, y: 0, width: 660, height: 960), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
-        window.title = "AMCP Settings"
-        window.contentView = NSHostingView(rootView: SetupView(model: model))
-        try await write(window, appearance, to: output.appendingPathComponent("settings-\(name).png"))
-        window.setContentSize(NSSize(width: 660, height: 742))
-        window.layoutIfNeeded()
-        let form = try #require(scrollView(in: window.contentView))
-        form.contentView.scroll(to: NSPoint(x: 0, y: (form.documentView?.frame.height ?? 0) - form.contentView.bounds.height + form.contentInsets.bottom))
-        try await write(window, appearance, to: output.appendingPathComponent("connect-\(name).png"))
+        for (pane, file) in [(SettingsPane.reminders, "settings"), (.clients, "connect")] {
+            UserDefaults.standard.setVolatileDomain(["AppleAccentColor": 4, SettingsPane.storageKey: pane.rawValue], forName: UserDefaults.argumentDomain)
+            let window = FrontWindow(contentRect: .zero, styleMask: SettingsWindow.style, backing: .buffered, defer: false)
+            SettingsWindow.fill(window, with: SetupView(model: model))
+            try await capture(window, appearance, to: output.appendingPathComponent("\(file)-\(name).png"))
+        }
 
         let alert = SendConfirmation.alert(for: SendPreview(title: "Anna Smith", detail: "Anna Smith (+12025550143) · iMessage", text: "Dinner at 7 still works for me. Should I bring dessert?"))
         // AMCP has no icon of its own, so macOS shows the generic app icon.
@@ -51,8 +49,21 @@ private final class FrontWindow: NSWindow {
     }
 }
 
-@MainActor private func scrollView(in view: NSView?) -> NSScrollView? {
-    (view as? NSScrollView) ?? view?.subviews.lazy.compactMap { scrollView(in: $0) }.first
+/// The SDK hides this function from Swift. A process may read its own windows without the Screen Recording permission.
+@_silgen_name("CGWindowListCreateImage")
+private func windowImage(_ bounds: CGRect, _ options: UInt32, _ window: UInt32, _ imageOptions: UInt32) -> Unmanaged<CGImage>?
+
+/// The window server draws the sidebar material, so `cacheDisplay` leaves the sidebar empty. The window stays outside every screen.
+@MainActor private func capture(_ window: NSWindow, _ appearance: NSAppearance.Name, to url: URL) async throws {
+    window.appearance = NSAppearance(named: appearance)
+    window.setFrameOrigin(NSPoint(x: -20_000, y: -20_000))
+    window.orderFrontRegardless()
+    window.becomeKey()
+    defer { window.orderOut(nil) }
+    try await Task.sleep(for: .milliseconds(500))
+    // Only this window, with its shadow, at full resolution.
+    let image = try #require(windowImage(.null, 1 << 3, UInt32(window.windowNumber), 1 << 3)).takeRetainedValue()
+    try #require(NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])).write(to: url)
 }
 
 @MainActor private func write(_ window: NSWindow, _ appearance: NSAppearance.Name, to url: URL, corner: CGFloat = 12) async throws {

@@ -72,6 +72,23 @@ private func accessStatus(_ status: String = "off") -> JSON {
     #expect(model.selection.reminders == .read)
 }
 
+@Test @MainActor func setupWriteSwitchNeedsSavingAndRefusesReadOnlyApps() throws {
+    let directory = try temporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let model = try SetupModel(paths: DataPaths(root: directory), applicationURL: directory.appendingPathComponent("AMCP.app"), checkStatus: { accessStatus() })
+    model.setWritable(.messages, true)
+    #expect(model.selection.messages == .write && model.hasUnsavedChanges)
+    model.setWritable(.messages, false)
+    #expect(model.selection.messages == .read && !model.hasUnsavedChanges)
+    model.setWritable(.notes, true)
+    #expect(model.selection.notes == .read && model.error?.contains("read only") == true)
+}
+
+@Test func everyAppHasASettingsPaneAndEveryPaneASymbol() {
+    #expect(Domain.apps.allSatisfy { SettingsPane(rawValue: $0.rawValue) != nil })
+    #expect(SettingsPane.allCases.allSatisfy { NSImage(systemSymbolName: $0.symbol, accessibilityDescription: nil) != nil })
+}
+
 @Test @MainActor func setupServiceNeedsSavedSelectionsAndNeverRequestsAccess() async throws {
     let directory = try temporaryDirectory()
     defer { try? FileManager.default.removeItem(at: directory) }

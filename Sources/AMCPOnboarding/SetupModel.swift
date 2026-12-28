@@ -106,6 +106,11 @@ public final class SetupModel: ObservableObject {
         do { try selection.set(domain, exposed ? .read : .off) }
         catch { self.error = error.localizedDescription }
     }
+    func setWritable(_ domain: Domain, _ writable: Bool) {
+        guard !busy else { return }
+        do { try selection.set(domain, writable ? .write : .read) }
+        catch { self.error = error.localizedDescription }
+    }
     public func status(for domain: Domain) -> String {
         if selection.mode(for: domain) != savedPolicy.mode(for: domain) { return "Save to apply" }
         if selection.mode(for: domain) == .off { return "Not exposed" }

@@ -2,9 +2,11 @@
 
 Open AMCP from Applications. It has no Dock icon; opening it again shows the window.
 
+The sidebar has **General**, **MCP Clients**, **Background Service** and one pane per app. An icon next to an app shows if clients can use it.
+
 ## Apps
 
-Each app has a card with its switch, its options and its macOS permission. Click **Save Selections** to apply a change.
+Each app has a pane with its switch, its options and its macOS permission. Click **Save Selections** to apply a change.
 
 - An app that is off disappears from the client's tool list.
 - **Allow changes to Reminders** adds the create, update and complete tools.
@@ -18,9 +20,9 @@ Reminders, Calendar and Contacts ask for their permission with **Request Access�
 
 Notes and Messages share this permission. AMCP cannot request it:
 
-1. Click **Open Settings…** in the Notes or Messages card.
-2. Drag AMCP.app from the card into the list, or click **Show AMCP in Finder** and add it.
-3. Switch it on, restart the service and click **Check Access**.
+1. Click **Open Settings…** in the Notes or Messages pane.
+2. Drag AMCP.app from the pane into the list, or click **Show AMCP in Finder** and add it.
+3. Switch it on. In **Background Service**, restart the service and click **Check Access**.
 
 If macOS wants an executable, **Setup → Copy Daemon Path** in the menu gives the path.
 

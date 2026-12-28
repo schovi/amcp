@@ -15,7 +15,7 @@ You decide which apps it can see, and what it may change:
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/settings-dark.png">
-    <img src="docs/images/settings-light.png" width="560" alt="AMCP settings window. Each of the five apps has a checkbox, a switch that allows changes, and its macOS permission.">
+    <img src="docs/images/settings-light.png" width="560" alt="AMCP settings window. The sidebar lists the five apps. The Reminders pane has a switch that exposes the app, a switch that allows changes, and the macOS permission.">
   </picture>
 </p>
 
@@ -57,10 +57,10 @@ open /Applications/AMCP.app
 
 In the AMCP window:
 
-1. Choose the apps and click **Save Selections**.
+1. Open each app in the sidebar, choose what to expose, and click **Save Selections**.
 2. Click **Request Access…** for Reminders, Calendar and Contacts.
 3. For Notes and Messages, add AMCP.app in System Settings → Privacy & Security → Full Disk Access. AMCP reads their databases, and macOS protects those with this permission.
-4. Click **Start or Restart Service**, then **Check Access**.
+4. In **Background Service**, click **Start or Restart Service**, then **Check Access**.
 
 Without a signing certificate, macOS forgets these permissions at each reinstall. See [signing](docs/SIGNING.md).
 
@@ -68,12 +68,12 @@ Without a signing certificate, macOS forgets these permissions at each reinstall
 
 ## Connect your AI app
 
-Scroll down in the AMCP window and copy the configuration:
+Open **MCP Clients** in the AMCP window and copy the configuration:
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/connect-dark.png">
-    <img src="docs/images/connect-light.png" width="560" alt="Lower part of the settings window, with buttons that copy the Claude Code command and the JSON configuration, the login and menu bar switches, and the service status.">
+    <img src="docs/images/connect-light.png" width="560" alt="MCP Clients pane of the settings window, with buttons that copy the Claude Code command and the JSON configuration.">
   </picture>
 </p>
 
