@@ -35,7 +35,8 @@ private func send(_ arguments: String = #"{"chat_id":"chat-1","text":"Synthetic 
     let socket = directory.appendingPathComponent("s")
     let listener = try LocalSocket.listen(path: socket.path)
     defer { close(listener) }
-    let service = Task.detached {
+    // A thread of its own: accept blocks, and a machine with few cores has few threads for tasks.
+    Thread.detachNewThread {
         while let connection = try? LocalSocket.accept(listener) {
             Task.detached {
                 defer { close(connection) }
@@ -43,7 +44,7 @@ private func send(_ arguments: String = #"{"chat_id":"chat-1","text":"Synthetic 
             }
         }
     }
-    defer { service.cancel(); shutdown(listener, SHUT_RDWR); _ = try? LocalSocket.connect(path: socket.path).map { close($0) } }
+    defer { shutdown(listener, SHUT_RDWR); _ = try? LocalSocket.connect(path: socket.path).map { close($0) } }
     let input = Pipe(), output = Pipe()
     let shim = Task.detached {
         try await MCPService.serve(paths: paths, input: input.fileHandleForReading.fileDescriptor, output: output.fileHandleForWriting.fileDescriptor, approvalSeconds: approvalSeconds) { method, params in
