@@ -24,10 +24,12 @@ public struct MessagesReader: Sendable {
             let unreadOnly = arguments["unread_only"]?.boolean == true
             // Messages indexes unread rows, so with the dates from the join table this never reads the messages of a large library.
             let date = try Self.joinDate(database)
+            // Messages never marks system rows, such as a location share, as read.
+            let messagesOnly = try database.columns("message").contains("item_type") ? "AND m.item_type = 0" : ""
             let rows = try database.query("""
                 WITH unread AS (
                     SELECT j.chat_id AS chat, COUNT(*) AS number FROM message m JOIN chat_message_join j ON j.message_id = m.ROWID
-                    WHERE m.is_read = 0 AND m.is_from_me = 0 GROUP BY j.chat_id)
+                    WHERE m.is_read = 0 AND m.is_from_me = 0 \(messagesOnly) GROUP BY j.chat_id)
                 SELECT c.ROWID AS row_id, c.guid AS id, c.display_name AS name, c.chat_identifier AS identifier,
                        MAX(\(date)) AS last_message_date, COALESCE(u.number, 0) AS unread_count
                 FROM chat c LEFT JOIN chat_message_join j ON j.chat_id = c.ROWID LEFT JOIN unread u ON u.chat = c.ROWID

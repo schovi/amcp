@@ -297,3 +297,20 @@ private func executeSQL(_ sql: String, at url: URL) {
     executeSQL("UPDATE chat_message_join SET message_date = 700000005000000000 WHERE message_id = 1", at: database)
     #expect(try lastDate() == 700_000_005)
 }
+
+@Test func unreadCountIgnoresSystemRows() throws {
+    let directory = try temporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let database = directory.appendingPathComponent("chat.db")
+    try FileManager.default.copyItem(at: fixture("chat.db"), to: database)
+    // A location share arrives as an incoming system row and stays unread forever.
+    executeSQL("""
+        ALTER TABLE message ADD COLUMN item_type INTEGER DEFAULT 0;
+        INSERT INTO message VALUES ('s1', NULL, NULL, 700000003000000000, 0, 0, 1, 4);
+        INSERT INTO chat_message_join VALUES (1, 4);
+        """, at: database)
+    let reader = MessagesReader(source: database)
+    #expect(try reader.call("messages_chats", arguments: [:]).encoded().contains(#""unread_count":1"#))
+    executeSQL("UPDATE message SET is_read = 1 WHERE guid = 'm1';", at: database)
+    #expect(try reader.call("messages_chats", arguments: ["unread_only": .bool(true)]) == .array([]))
+}
