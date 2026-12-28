@@ -2,7 +2,7 @@
 
 Each section is also the text of the [GitHub release](https://github.com/schovi/amcp/releases).
 
-## Unreleased
+## 0.2.1
 
 ### Added
 
