@@ -33,11 +33,18 @@ import AMCPCore
     process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
     process.arguments = ["python3", "-B", "-c", """
         import sys; sys.path.insert(0, sys.argv[1])
-        from release import accepted, cask, version
+        from release import ROOT, accepted, cask, notes, version
         assert version() == sys.argv[2]
         text = cask('1.2.3', 'a' * 64)
         assert 'version "1.2.3"' in text and 'sha256 "' + 'a' * 64 + '"' in text
         assert 'download/v#{version}/AMCP-#{version}.zip' in text
+        changelog = '# Changelog\\n\\n## 1.2.30\\n\\nnew\\n\\n## 1.2.3\\n\\n### Fixed\\n\\n- old\\n\\n## 1.2.2\\n'
+        assert notes(changelog, '1.2.30') == 'new' and notes(changelog, '1.2.3') == '### Fixed\\n\\n- old'
+        assert notes((ROOT / 'CHANGELOG.md').read_text(), version())
+        for missing in ['1.2.2', '1.2', '9.9.9']:
+            try: notes(changelog, missing)
+            except RuntimeError: continue
+            raise AssertionError(missing)
         assert accepted('{"id": "x", "status": "Accepted"}')
         assert not accepted('{"id": "x", "status": "Invalid"}') and not accepted('') and not accepted('Error: offline')
         """, scripts.path, AMCPVersion.current]

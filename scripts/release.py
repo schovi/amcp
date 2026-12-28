@@ -31,6 +31,13 @@ def version():
     return re.search(r'current = "(\d+\.\d+\.\d+)"', (ROOT / 'Sources/AMCPCore/Version.swift').read_text()).group(1)
 
 
+def notes(changelog, number):
+    section = re.search(rf'^## {re.escape(number)}\n(.*?)(?=^## |\Z)', changelog, re.MULTILINE | re.DOTALL)
+    if not section or not section.group(1).strip():
+        raise RuntimeError(f'CHANGELOG.md has no text for {number}. Add a "## {number}" section.')
+    return section.group(1).strip()
+
+
 def cask(number, checksum):
     # No uninstall stanza: Homebrew also runs it on every upgrade. The service restarts or removes itself.
     return f'''cask "amcp" do
@@ -69,6 +76,7 @@ def developer_id():
 def check():
     """Everything that can fail before the first public step."""
     tag = f'v{version()}'
+    notes((ROOT / 'CHANGELOG.md').read_text(), version())
     run('git', 'fetch', '--quiet', '--tags', 'origin')
     if output('git', 'status', '--porcelain'):
         raise RuntimeError('The working tree has uncommitted changes.')
@@ -127,7 +135,8 @@ def package(identity, release=False):
 def publish():
     check()
     path = package(developer_id(), release=True)
-    run('gh', 'release', 'create', f'v{version()}', path, '--repo', REPOSITORY, '--target', output('git', 'rev-parse', 'HEAD'), '--title', f'v{version()}', '--generate-notes')
+    run('gh', 'release', 'create', f'v{version()}', path, '--repo', REPOSITORY, '--target', output('git', 'rev-parse', 'HEAD'), '--title', f'v{version()}',
+        '--notes', notes((ROOT / 'CHANGELOG.md').read_text(), version()), '--generate-notes')
     tap()
 
 

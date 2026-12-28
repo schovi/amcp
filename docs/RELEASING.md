@@ -7,13 +7,14 @@ It runs on the Mac that holds the Developer ID key, not in GitHub Actions, so th
 ## Release a version
 
 1. Set the version in `Sources/AMCPCore/Version.swift`.
-2. Run `make test`. It refreshes `docs/tools.yaml`.
-3. Commit both files and push them to `main`.
-4. Run `make release`. It unlocks the signing keychain first.
+2. Add a `## <version>` section to `CHANGELOG.md`. It becomes the text of the release, so write it for users.
+3. Run `make test`. It refreshes `docs/tools.yaml`.
+4. Commit these files and push them to `main`.
+5. Run `make release`. It unlocks the signing keychain first.
 
 | Step | What happens | Public |
 |---|---|---|
-| Check | Clean tree at `origin/main`, new tag, Developer ID certificate, `notarytool` profile, `gh` login | No |
+| Check | Changelog section, clean tree at `origin/main`, new tag, Developer ID certificate, `notarytool` profile, `gh` login | No |
 | Build | Tests, release build, signature with hardened runtime and timestamp | No |
 | Notarize | Apple checks the app. The script staples the ticket and asks Gatekeeper | No |
 | Release | Tag `v<version>` and `AMCP-<version>.zip` on GitHub | **Yes** |
